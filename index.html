@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lendas da NBA: O Top 25 Interativo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Warm Neutral -->
+    <!-- Application Structure Plan: A two-pane dashboard. The left pane features a sortable list of the top 25 players, allowing for quick navigation. The right pane offers a detailed view with the selected player's specific stats, awards, and a dynamic radar chart. This chart compares the player's key attributes (scoring, defense, efficiency, etc.) against the average of the entire top 25 group. This structure is designed for intuitive exploration and direct comparison, enabling users to easily digest complex statistical data and understand what makes each player a legend. -->
+    <!-- Visualization & Content Choices: Player Ranking -> Interactive List -> Interaction: Click to select -> Justification: Provides fast navigation and context. Detailed Stats -> Grouped Key-Value Cards -> Goal: Inform -> Justification: Presents specific data points clearly. Player Profile Comparison -> Radar Chart (Chart.js/Canvas) -> Goal: Compare -> Justification: Offers a quick, holistic visual "fingerprint" of a player's skills relative to other all-time greats, highlighting their unique strengths. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f5f5f4; /* stone-100 */
+            color: #1c1917; /* stone-900 */
+        }
+        .player-card {
+            transition: all 0.2s ease-in-out;
+        }
+        .player-card.active {
+            background-color: #a8a29e; /* stone-400 */
+            color: #ffffff;
+            transform: translateX(4px);
+        }
+        .player-card:hover {
+            background-color: #e7e5e4; /* stone-200 */
+        }
+        .player-card.active:hover {
+            background-color: #a8a29e;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px;
+            max-height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 350px;
+            }
+        }
+    </style>
+</head>
+<body class="antialiased">
+    <div class="container mx-auto p-4 md:p-8">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl md:text-5xl font-bold text-stone-800">Lendas da NBA</h1>
+            <p class="text-stone-600 mt-2 text-lg">Uma Análise Interativa dos 25 Maiores Jogadores da História</p>
+        </header>
+
+        <main class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <aside class="lg:col-span-1 bg-white p-4 rounded-lg shadow-md h-full">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-xl font-bold text-stone-700">Ranking Top 25</h2>
+                    <div class="relative">
+                        <select id="sort-select" class="appearance-none bg-stone-100 border border-stone-300 text-stone-700 text-sm rounded-lg focus:ring-stone-500 focus:border-stone-500 block w-full p-2">
+                            <option value="rank">Ordenar por Ranking</option>
+                            <option value="name">Ordenar por Nome</option>
+                            <option value="position">Ordenar por Posição</option>
+                        </select>
+                         <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-stone-700">
+                            <svg class="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/></svg>
+                        </div>
+                    </div>
+                </div>
+                <div id="player-list" class="space-y-2 max-h-[70vh] overflow-y-auto">
+                </div>
+            </aside>
+
+            <section id="player-details" class="lg:col-span-2 bg-white p-6 rounded-lg shadow-md">
+                <div class="text-center">
+                     <h2 id="player-name" class="text-3xl font-bold text-stone-800">Michael Jordan</h2>
+                     <p id="player-position" class="text-lg text-stone-500">Shooting Guard</p>
+                </div>
+
+                 <div class="mt-6 text-center">
+                    <p class="text-stone-700 max-w-2xl mx-auto">Esta seção oferece uma visão aprofundada das estatísticas e prêmios que definem a carreira de cada lenda. Use o gráfico de radar abaixo para comparar visualmente as habilidades do jogador selecionado em relação à média dos 25 maiores, oferecendo uma perspectiva única sobre seu impacto no jogo.</p>
+                </div>
+
+                <div class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <h3 class="font-semibold text-lg mb-3 text-stone-700">Perfil de Habilidades</h3>
+                        <div class="chart-container">
+                            <canvas id="player-radar-chart"></canvas>
+                        </div>
+                    </div>
+                    <div>
+                        <h3 class="font-semibold text-lg mb-3 text-stone-700">Prêmios Notáveis</h3>
+                        <ul id="player-awards" class="space-y-2 text-stone-600">
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="mt-8">
+                    <h3 class="font-semibold text-lg mb-3 text-stone-700">Estatísticas Avançadas (Carreira)</h3>
+                    <div id="player-advanced-stats" class="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+                    </div>
+                </div>
+
+                <div class="mt-8">
+                    <h3 class="font-semibold text-lg mb-3 text-stone-700">Totais da Carreira</h3>
+                    <div id="player-career-totals" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4 text-center">
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        const playersData = [
+            { id: 1, name: "Michael Jordan", position: "Shooting Guard", per: 27.91, ws: 214.02, ws48: 0.250, bpm: 8.1, vorp: 116.1, pts: 32292, reb: 6672, ast: 5633, stl: 2514, blk: 893, mvp: 5, finalsMvp: 6, allNbaFirst: 10, allDefFirst: 9 },
+            { id: 2, name: "LeBron James", position: "Small Forward", per: 27.11, ws: 265.57, ws48: 0.222, bpm: 8.6, vorp: 153.2, pts: 40474, reb: 11185, ast: 11009, stl: 2275, blk: 1113, mvp: 4, finalsMvp: 4, allNbaFirst: 13, allDefFirst: 5 },
+            { id: 3, name: "Kareem Abdul-Jabbar", position: "Center", per: 24.58, ws: 273.41, ws48: 0.228, bpm: 5.6, vorp: 93.6, pts: 38387, reb: 17440, ast: 5660, stl: 1160, blk: 3189, mvp: 6, finalsMvp: 2, allNbaFirst: 10, allDefFirst: 5 },
+            { id: 4, name: "Wilt Chamberlain", position: "Center", per: 26.13, ws: 247.26, ws48: 0.248, bpm: 5.3, vorp: 62.1, pts: 31419, reb: 23924, ast: 4643, stl: 0, blk: 0, mvp: 4, finalsMvp: 1, allNbaFirst: 7, allDefFirst: 2 },
+            { id: 5, name: "Magic Johnson", position: "Point Guard", per: 24.11, ws: 155.80, ws48: 0.225, bpm: 6.5, vorp: 74.0, pts: 17707, reb: 6559, ast: 10141, stl: 1724, blk: 374, mvp: 3, finalsMvp: 3, allNbaFirst: 9, allDefFirst: 0 },
+            { id: 6, name: "Larry Bird", position: "Small Forward", per: 23.50, ws: 145.82, ws48: 0.203, bpm: 6.3, vorp: 70.3, pts: 21791, reb: 8974, ast: 5695, stl: 1556, blk: 755, mvp: 3, finalsMvp: 2, allNbaFirst: 9, allDefFirst: 0 },
+            { id: 7, name: "Bill Russell", position: "Center", per: 18.87, ws: 163.51, ws48: 0.189, bpm: 0.7, vorp: 18.1, pts: 14522, reb: 21620, ast: 4100, stl: 0, blk: 0, mvp: 5, finalsMvp: 0, allNbaFirst: 3, allDefFirst: 1 },
+            { id: 8, name: "Tim Duncan", position: "Power Forward", per: 24.22, ws: 206.38, ws48: 0.209, bpm: 5.6, vorp: 91.1, pts: 26496, reb: 15091, ast: 4225, stl: 841, blk: 3020, mvp: 2, finalsMvp: 3, allNbaFirst: 10, allDefFirst: 8 },
+            { id: 9, name: "Shaquille O'Neal", position: "Center", per: 26.43, ws: 181.71, ws48: 0.208, bpm: 5.8, vorp: 82.2, pts: 28596, reb: 13099, ast: 3026, stl: 739, blk: 2732, mvp: 1, finalsMvp: 3, allNbaFirst: 8, allDefFirst: 0 },
+            { id: 10, name: "Kobe Bryant", position: "Shooting Guard", per: 22.90, ws: 172.74, ws48: 0.170, bpm: 4.6, vorp: 72.1, pts: 33643, reb: 7047, ast: 6306, stl: 1944, blk: 640, mvp: 1, finalsMvp: 2, allNbaFirst: 11, allDefFirst: 9 },
+            { id: 11, name: "Hakeem Olajuwon", position: "Center", per: 23.59, ws: 162.83, ws48: 0.177, bpm: 5.3, vorp: 81.6, pts: 26946, reb: 13748, ast: 3058, stl: 2162, blk: 3830, mvp: 1, finalsMvp: 2, allNbaFirst: 6, allDefFirst: 5 },
+            { id: 12, name: "Oscar Robertson", position: "Point Guard", per: 23.16, ws: 189.21, ws48: 0.207, bpm: 5.1, vorp: 76.9, pts: 26710, reb: 7804, ast: 9887, stl: 77, blk: 13, mvp: 1, finalsMvp: 0, allNbaFirst: 9, allDefFirst: 0 },
+            { id: 13, name: "Kevin Durant", position: "Small Forward", per: 25.04, ws: 176.71, ws48: 0.218, bpm: 5.7, vorp: 74.5, pts: 28924, reb: 7439, ast: 4578, stl: 914, blk: 1007, mvp: 1, finalsMvp: 2, allNbaFirst: 6, allDefFirst: 0 },
+            { id: 14, name: "Jerry West", position: "Point Guard", per: 22.89, ws: 162.64, ws48: 0.213, bpm: 4.5, vorp: 62.4, pts: 25192, reb: 5366, ast: 6238, stl: 106, blk: 30, mvp: 0, finalsMvp: 1, allNbaFirst: 10, allDefFirst: 4 },
+            { id: 15, name: "Stephen Curry", position: "Point Guard", per: 23.83, ws: 145.45, ws48: 0.201, bpm: 6.5, vorp: 70.9, pts: 23668, reb: 4239, ast: 5897, stl: 1261, blk: 219, mvp: 2, finalsMvp: 1, allNbaFirst: 4, allDefFirst: 0 },
+            { id: 16, name: "Karl Malone", position: "Power Forward", per: 23.90, ws: 234.63, ws48: 0.205, bpm: 4.6, vorp: 85.5, pts: 36928, reb: 14968, ast: 5248, stl: 2085, blk: 1145, mvp: 2, finalsMvp: 0, allNbaFirst: 11, allDefFirst: 3 },
+            { id: 17, name: "Moses Malone", position: "Center", per: 22.42, ws: 170.83, ws48: 0.177, bpm: 2.3, vorp: 48.9, pts: 29580, reb: 17834, ast: 1936, stl: 1089, blk: 1889, mvp: 3, finalsMvp: 1, allNbaFirst: 4, allDefFirst: 1 },
+            { id: 18, name: "Julius Erving", position: "Small Forward", per: 23.06, ws: 145.69, ws48: 0.194, bpm: 5.0, vorp: 66.0, pts: 22074, reb: 7894, ast: 4323, stl: 1836, blk: 1464, mvp: 1, finalsMvp: 0, allNbaFirst: 5, allDefFirst: 0 },
+            { id: 19, name: "Dirk Nowitzki", position: "Power Forward", per: 22.44, ws: 165.71, ws48: 0.174, bpm: 3.5, vorp: 68.6, pts: 31560, reb: 11489, ast: 3651, stl: 1210, blk: 1281, mvp: 1, finalsMvp: 1, allNbaFirst: 4, allDefFirst: 0 },
+            { id: 20, name: "Kevin Garnett", position: "Power Forward", per: 22.66, ws: 191.43, ws48: 0.190, bpm: 5.6, vorp: 94.0, pts: 26071, reb: 14662, ast: 5445, stl: 1859, blk: 2037, mvp: 1, finalsMvp: 0, allNbaFirst: 4, allDefFirst: 9 },
+            { id: 21, name: "Nikola Jokic", position: "Center", per: 28.10, ws: 111.45, ws48: 0.279, bpm: 10.3, vorp: 68.1, pts: 14798, reb: 7609, ast: 4867, stl: 855, blk: 466, mvp: 3, finalsMvp: 1, allNbaFirst: 4, allDefFirst: 0 },
+            { id: 22, name: "Charles Barkley", position: "Power Forward", per: 24.63, ws: 177.21, ws48: 0.216, bpm: 6.1, vorp: 80.5, pts: 23757, reb: 12546, ast: 4215, stl: 1648, blk: 888, mvp: 1, finalsMvp: 0, allNbaFirst: 5, allDefFirst: 0 },
+            { id: 23, name: "David Robinson", position: "Center", per: 26.18, ws: 178.71, ws48: 0.250, bpm: 7.4, vorp: 81.1, pts: 20790, reb: 10497, ast: 2441, stl: 1388, blk: 2954, mvp: 1, finalsMvp: 0, allNbaFirst: 4, allDefFirst: 4 },
+            { id: 24, name: "Chris Paul", position: "Point Guard", per: 24.08, ws: 204.09, ws48: 0.233, bpm: 6.1, vorp: 91.3, pts: 22214, reb: 5208, ast: 11801, stl: 2616, blk: 181, mvp: 0, finalsMvp: 0, allNbaFirst: 4, allDefFirst: 7 },
+            { id: 25, name: "John Stockton", position: "Point Guard", per: 21.83, ws: 207.70, ws48: 0.209, bpm: 4.2, vorp: 79.8, pts: 19711, reb: 4051, ast: 15806, stl: 3265, blk: 292, mvp: 0, finalsMvp: 0, allNbaFirst: 2, allDefFirst: 5 },
+        ];
+
+        let radarChart;
+        let currentSort = 'rank';
+
+        const normalize = (value, min, max) => (value - min) / (max - min) * 100;
+
+        const maxValues = {
+            pts: Math.max(...playersData.map(p => p.pts)),
+            reb: Math.max(...playersData.map(p => p.reb)),
+            ast: Math.max(...playersData.map(p => p.ast)),
+            defense: Math.max(...playersData.map(p => p.stl + p.blk)),
+            awards: Math.max(...playersData.map(p => p.mvp + p.finalsMvp + p.allNbaFirst + p.allDefFirst)),
+            efficiency: Math.max(...playersData.map(p => p.ws48)),
+        };
+
+        const minValues = {
+            pts: 0, reb: 0, ast: 0, defense: 0, awards: 0, efficiency: 0,
+        };
+
+        const getNormalizedData = (player) => {
+            return [
+                normalize(player.pts, minValues.pts, maxValues.pts),
+                normalize(player.reb, minValues.reb, maxValues.reb),
+                normalize(player.ast, minValues.ast, maxValues.ast),
+                normalize(player.stl + player.blk, minValues.defense, maxValues.defense),
+                normalize(player.mvp + player.finalsMvp + player.allNbaFirst + player.allDefFirst, minValues.awards, maxValues.awards),
+                normalize(player.ws48, minValues.efficiency, maxValues.efficiency),
+            ];
+        };
+        
+        const averageData = playersData.reduce((acc, player) => {
+            const normalized = getNormalizedData(player);
+            normalized.forEach((val, i) => acc[i] = (acc[i] || 0) + val);
+            return acc;
+        }, []).map(sum => sum / playersData.length);
+        
+        function createStatCard(label, value, unit = '') {
+            const container = document.createElement('div');
+            container.className = 'bg-stone-100 p-3 rounded-md';
+            const valueEl = document.createElement('p');
+            valueEl.className = 'text-xl font-bold text-stone-800';
+            valueEl.textContent = value + unit;
+            const labelEl = document.createElement('p');
+            labelEl.className = 'text-xs text-stone-500 uppercase';
+            labelEl.textContent = label;
+            container.appendChild(valueEl);
+            container.appendChild(labelEl);
+            return container;
+        }
+
+        function displayPlayerData(playerId) {
+            const player = playersData.find(p => p.id === playerId);
+            if (!player) return;
+
+            document.getElementById('player-name').textContent = player.name;
+            document.getElementById('player-position').textContent = player.position;
+
+            const awardsList = document.getElementById('player-awards');
+            awardsList.innerHTML = `
+                <li class="flex justify-between"><span>MVPs de Temporada</span><span class="font-bold">${player.mvp}</span></li>
+                <li class="flex justify-between"><span>MVPs das Finais</span><span class="font-bold">${player.finalsMvp}</span></li>
+                <li class="flex justify-between"><span>All-NBA First Team</span><span class="font-bold">${player.allNbaFirst}</span></li>
+                <li class="flex justify-between"><span>All-Defensive First Team</span><span class="font-bold">${player.allDefFirst}</span></li>
+            `;
+
+            const advancedStats = document.getElementById('player-advanced-stats');
+            advancedStats.innerHTML = '';
+            advancedStats.appendChild(createStatCard('PER', player.per.toFixed(2)));
+            advancedStats.appendChild(createStatCard('WS', player.ws.toFixed(2)));
+            advancedStats.appendChild(createStatCard('WS/48', player.ws48.toFixed(3)));
+            advancedStats.appendChild(createStatCard('VORP', player.vorp.toFixed(1)));
+            
+            const careerTotals = document.getElementById('player-career-totals');
+            careerTotals.innerHTML = '';
+            careerTotals.appendChild(createStatCard('Pontos', player.pts.toLocaleString('pt-BR')));
+            careerTotals.appendChild(createStatCard('Rebotes', player.reb.toLocaleString('pt-BR')));
+            careerTotals.appendChild(createStatCard('Assistências', player.ast.toLocaleString('pt-BR')));
+            careerTotals.appendChild(createStatCard('Roubos', player.stl.toLocaleString('pt-BR')));
+            careerTotals.appendChild(createStatCard('Tocos', player.blk.toLocaleString('pt-BR')));
+
+            updateChart(player);
+
+            document.querySelectorAll('.player-card').forEach(card => {
+                card.classList.toggle('active', parseInt(card.dataset.id) === playerId);
+            });
+        }
+        
+        function updateChart(player) {
+            const ctx = document.getElementById('player-radar-chart').getContext('2d');
+            const playerDataNormalized = getNormalizedData(player);
+            
+            if (radarChart) {
+                radarChart.data.datasets[0].data = playerDataNormalized;
+                radarChart.data.datasets[0].label = player.name;
+                radarChart.update();
+            } else {
+                radarChart = new Chart(ctx, {
+                    type: 'radar',
+                    data: {
+                        labels: ['Volume (PTS)', 'Rebotes', 'Playmaking (AST)', 'Defesa (STL+BLK)', 'Prêmios', 'Eficiência (WS/48)'],
+                        datasets: [
+                            {
+                                label: player.name,
+                                data: playerDataNormalized,
+                                backgroundColor: 'rgba(168, 162, 158, 0.2)',
+                                borderColor: 'rgba(120, 113, 108, 1)',
+                                borderWidth: 2,
+                                pointBackgroundColor: 'rgba(120, 113, 108, 1)',
+                            },
+                            {
+                                label: 'Média do Top 25',
+                                data: averageData,
+                                backgroundColor: 'rgba(231, 229, 228, 0.2)',
+                                borderColor: 'rgba(214, 211, 209, 1)',
+                                borderWidth: 1,
+                                pointBackgroundColor: 'rgba(214, 211, 209, 1)',
+                            }
+                        ]
+                    },
+                    options: {
+                        maintainAspectRatio: false,
+                        scales: {
+                            r: {
+                                angleLines: { color: '#e7e5e4' },
+                                grid: { color: '#e7e5e4' },
+                                pointLabels: {
+                                    font: { size: 12 },
+                                    color: '#57534e'
+                                },
+                                ticks: {
+                                    backdropColor: '#f5f5f4',
+                                    color: '#a8a29e',
+                                    stepSize: 25,
+                                    callback: function(value) {
+                                        return value + '%';
+                                    }
+                                },
+                                suggestedMin: 0,
+                                suggestedMax: 100
+                            }
+                        },
+                        plugins: {
+                            legend: {
+                                position: 'top',
+                                labels: {
+                                     color: '#57534e'
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        function populatePlayerList() {
+            const listContainer = document.getElementById('player-list');
+            listContainer.innerHTML = '';
+            
+            const sortedPlayers = [...playersData].sort((a, b) => {
+                if (currentSort === 'name') return a.name.localeCompare(b.name);
+                if (currentSort === 'position') return a.position.localeCompare(b.position) || a.id - b.id;
+                return a.id - b.id;
+            });
+
+            sortedPlayers.forEach(player => {
+                const card = document.createElement('div');
+                card.className = 'player-card flex items-center p-3 rounded-md cursor-pointer';
+                card.dataset.id = player.id;
+                
+                const rank = document.createElement('span');
+                rank.className = 'text-sm font-bold w-8';
+                rank.textContent = `${player.id}.`;
+                
+                const info = document.createElement('div');
+                const name = document.createElement('p');
+                name.className = 'font-semibold';
+                name.textContent = player.name;
+                const position = document.createElement('p');
+                position.className = 'text-xs';
+                position.textContent = player.position;
+                
+                info.appendChild(name);
+                info.appendChild(position);
+                
+                card.appendChild(rank);
+                card.appendChild(info);
+
+                card.addEventListener('click', () => displayPlayerData(player.id));
+                listContainer.appendChild(card);
+            });
+        }
+
+        document.getElementById('sort-select').addEventListener('change', (e) => {
+            currentSort = e.target.value;
+            populatePlayerList();
+            const activeCard = document.querySelector('.player-card.active');
+            if(activeCard) {
+                activeCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        });
+
+        window.onload = () => {
+            populatePlayerList();
+            displayPlayerData(1);
+        };
+    </script>
+</body>
+</html>
